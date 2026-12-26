@@ -1,4 +1,4 @@
-"""Read-only installation and offline logic checks. No Edge or network actions."""
+"""Read-only installation and offline logic checks. No browser or network actions."""
 import json
 import os
 from pathlib import Path
@@ -35,7 +35,7 @@ try:
     for line in ("有线", "无线"):
         print("        ", line, data["links"].get(line, "未检测到"))
     if data["last"]:
-        print("         最近一次请求打开 Edge", time.strftime("%H:%M:%S", time.localtime(data["last"])))
+        print("         最近一次请求打开认证页", time.strftime("%H:%M:%S", time.localtime(data["last"])))
         if data["last"] + 900 > time.time():
             print("         15 分钟冷却结束时间", time.strftime("%H:%M:%S", time.localtime(data["last"] + 900)))
         if data["attempted"]:
@@ -43,14 +43,21 @@ try:
 except (OSError, KeyError, ValueError):
     report(False, "暂时无法读取守护状态，请检查安装目录或稍后重试。")
 report((startup / "SHUCampusGuard.lnk").is_file(), "当前用户的启动快捷方式")
-files = ["edge/manifest.json", "edge/portal.js", "edge/verify.js"]
+files = ["manifest.json", "portal.js", "verify.js"]
 config = root / "config.local.json"
+browser = "edge"
 try:
     settings = json.loads(config.read_text("utf-8")) if config.exists() else None
-    installed = json.loads((root / files[0]).read_text("utf-8"))
+    if settings is not None:
+        selected = settings.get("browser", "edge")
+        if selected not in ("edge", "chrome"):
+            raise ValueError("Unsupported browser")
+        browser = selected
+    print("         认证浏览器", browser.title())
+    installed = json.loads((root / browser / files[0]).read_text("utf-8"))
     host = installed["content_scripts"][0]["matches"][0].split("/")[2]
-    match = all((here / f).read_text("utf-8").replace("192.0.2.1",host) ==
-                (root / f).read_text("utf-8") for f in files)
+    match = all((here / "extension" / f).read_text("utf-8").replace("192.0.2.1",host) ==
+                (root / browser / f).read_text("utf-8") for f in files)
     if settings is not None:
         match = match and settings["portal"] == host and bool(settings["gateways"]) and (
             (here / "guard.py").read_text("utf-8") == (root / "guard.py").read_text("utf-8"))
@@ -59,11 +66,11 @@ try:
         print("         检测到旧版独立安装，仅对比扩展文件。")
 except (OSError, ValueError, KeyError, TypeError, IndexError):
     match = False
-report(match and (root / "edge/local.js").is_file(), "安装文件与扩展配置检查")
-report(offline([sys.executable, "-B", "-E", "test_guard.py"]), "8 项离线网络和安装测试")
-report(offline(["node.exe", "test_edge.cjs"]), "21 项扩展测试（包括网页回填、只检查模式和单次点击）")
+report(match and (root / browser / "local.js").is_file(), "安装文件与扩展配置检查")
+report(offline([sys.executable, "-B", "-E", "test_guard.py"]), "13 项网络、安装和浏览器切换测试")
+report(offline(["node.exe", "test_extension.cjs"]), "21 项扩展测试（包括网页回填、只检查模式和单次点击）")
 print("\n自检通过。" if ok else "\n自检有未通过项，请查看上方提示。")
-print("自检无法确认 Edge 实际填充、点击或登录。请在 edge://extensions 中确认扩展已开启。")
+print(f"自检无法确认实际填充、点击或登录。请在 {browser}://extensions/ 中确认扩展已开启。")
 print("下次自然弹页后不操作，等待约 90 秒，再查看对应线路是否恢复在线。")
 print("仅远程操作时请勿主动下线。")
 sys.exit(0 if ok else 1)

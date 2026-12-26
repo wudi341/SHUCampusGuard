@@ -1,10 +1,10 @@
-// Simulate Edge, the portal and a local launch. Never open a real browser.
+// Simulate Chrome, Edge, the portal and a local launch. Never open a real browser.
 const fs = require("node:fs");
 const vm = require("node:vm");
 const assert = require("node:assert/strict");
 const {createHmac, webcrypto} = require("node:crypto");
-const page = fs.readFileSync("edge/portal.js","utf8");
-const worker = fs.readFileSync("edge/verify.js","utf8");
+const page = fs.readFileSync("extension/portal.js","utf8");
+const worker = fs.readFileSync("extension/verify.js","utf8");
 const url = "http://192.0.2.1/eportal/index.jsp?wlanuserip=00000000";
 const launchKey = "ff".repeat(32);
 const stamp = String(Math.floor(Date.now()/1000));
@@ -58,5 +58,5 @@ async function simulate({auth=true, challenge=false, error="", marker=true, fill
                         {checkOnly:true,expect:"两个框都有浏览器标记"},
                         {filled:false},{manual:true},{origin:"http://192.0.2.1:8080"}])
         assert.equal(await simulate(fail),0);
-    console.log("21 offline Edge checks passed");
+    console.log("21 offline extension checks passed");
 })().catch(e=>{console.error(e);process.exitCode=1;});

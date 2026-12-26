@@ -16,7 +16,12 @@ from urllib.parse import parse_qsl
 
 ROOT = Path(__file__).resolve().parent
 SYSTEM = Path(os.environ["SystemRoot"]) / "System32"
-EDGE = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft/Edge/Application/msedge.exe"
+BROWSERS = {"edge": "Microsoft Edge", "chrome": "Google Chrome"}
+BROWSER = "edge"  # Default for existing installations.
+BROWSER_PATHS = {
+    "edge": "Microsoft/Edge/Application/msedge.exe",
+    "chrome": "Google/Chrome/Application/chrome.exe",
+}
 TEST = "http://www.msftconnecttest.com/connecttest.txt"
 ORIGIN = "http://192.0.2.1"  # Documentation example used for offline tests only.
 BASE = ORIGIN + "/eportal/index.jsp?"
@@ -24,6 +29,18 @@ GATEWAYS = {}
 STATE = ROOT / "status.json"
 STOP = ROOT / "stop.flag"
 log = logging.getLogger("SHU")
+
+
+def browser_exe(name):
+    """Resolve a known browser only, never an executable supplied in config."""
+    relative = BROWSER_PATHS[name]
+    for var in ("ProgramW6432", "ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+        base = os.environ.get(var)
+        if base:
+            candidate = Path(base) / relative
+            if candidate.is_absolute() and candidate.is_file():
+                return candidate
+    raise FileNotFoundError(BROWSERS[name])
 
 
 def run(*args):
@@ -103,13 +120,15 @@ def inspect():
 def launch(url):
     if not valid(url):
         raise ValueError("unexpected URL")
-    keyfile = ROOT / "edge" / "local.js"
-    if keyfile.exists():
-        key = json.loads(keyfile.read_text("ascii").split("=", 1)[1].strip().rstrip(";"))
-        stamp = int(time.time())
-        tag = hmac.digest(bytes.fromhex(key), f"{stamp}|{url}".encode(), "sha256").hex()
-        url += f"#shu-{stamp}-{tag}"
-    subprocess.Popen([str(EDGE), url], stdin=subprocess.DEVNULL,
+    exe = browser_exe(BROWSER)
+    keyfile = ROOT / BROWSER / "local.js"
+    key = json.loads(keyfile.read_text("ascii").split("=", 1)[1].strip().rstrip(";"))
+    if not re.fullmatch("[0-9a-f]{64}", key):
+        raise ValueError("Invalid local launch key")
+    stamp = int(time.time())
+    tag = hmac.digest(bytes.fromhex(key), f"{stamp}|{url}".encode(), "sha256").hex()
+    url += f"#shu-{stamp}-{tag}"
+    subprocess.Popen([str(exe), url], stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
@@ -121,7 +140,7 @@ class Monitor:
         self.healthy = {}
 
     def check(self, result, now, opener):
-        # Only one Edge launch per outage. Two healthy checks re-arm a link.
+        # Only one browser launch per outage. Two healthy checks re-arm a link.
         states = {k: v[0] for k, v in result.items()}
         for label in ("有线", "无线"):
             self.healthy[label] = self.healthy.get(label, 0) + 1 if states.get(label) == "在线" else 0
@@ -139,7 +158,7 @@ class Monitor:
                 opener(url)
                 self.last = now
                 self.attempted.update(k for k, v in states.items() if v == "待认证")
-                log.info("%s连续两次跳转到认证页，已请求 Edge 打开。等待联网复核。", label)
+                log.info("%s连续两次跳转到认证页，已请求 %s 打开。等待联网复核。", label, BROWSERS[BROWSER])
                 return
 
 
@@ -154,7 +173,7 @@ def watch():
     handler.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
     log.addHandler(handler)
     log.setLevel(logging.INFO)
-    log.info("守护已启动")
+    log.info("守护已启动，认证浏览器为 %s", BROWSERS[BROWSER])
     try:
         prior = json.loads(STATE.read_text("utf-8"))
         monitor = Monitor(prior["last"], prior["attempted"])
@@ -167,7 +186,8 @@ def watch():
                 break
             monitor.check(result, int(time.time()), launch)
             data = dict(checked=time.strftime("%Y-%m-%d %H:%M:%S"), pid=os.getpid(),
-                        links=monitor.previous, last=monitor.last, attempted=sorted(monitor.attempted))
+                        browser=BROWSER, links=monitor.previous, last=monitor.last,
+                        attempted=sorted(monitor.attempted))
             tmp = STATE.with_suffix(".tmp")
             tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), "utf-8")
             tmp.replace(STATE)
@@ -186,6 +206,9 @@ if __name__ == "__main__":
     if not config_file.is_file():
         raise SystemExit("Run the installer first.")
     config = json.loads(config_file.read_text("utf-8"))
+    BROWSER = config.get("browser", "edge")
+    if BROWSER not in BROWSERS:
+        raise SystemExit("Unsupported browser")
     ORIGIN = "http://" + config["portal"]
     BASE = ORIGIN + "/eportal/index.jsp?"
     GATEWAYS = config["gateways"]

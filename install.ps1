@@ -7,7 +7,7 @@ if ((Test-Path -LiteralPath $root) -or (Test-Path -LiteralPath $linkPath)) {
 }
 $python = Join-Path (Split-Path -Parent $exe) 'python.exe'
 if (-not (Test-Path -LiteralPath $python)) { throw 'Please install Python 3.10 or later.' }
-& $python -I -B (Join-Path $PSScriptRoot 'prepare_edge.py')
+& $python -I -B (Join-Path $PSScriptRoot 'prepare_browser.py')
 if ($LASTEXITCODE -ne 0) { exit 1 }
 $scriptPath = Join-Path $root 'guard.py'
 $params = '-I -B "' + $scriptPath + '" --watch'
@@ -20,4 +20,3 @@ $link.Description = 'SHU campus network monitor (current user)'
 $link.Save()
 Start-Process -FilePath $exe -ArgumentList $params -WindowStyle Hidden -WorkingDirectory $root -PassThru |
     Select-Object Id,ProcessName
-Write-Host 'Open edge://extensions to load the local extension.'

@@ -14,6 +14,8 @@ else:
     print("近期没有检测记录。可双击“恢复守护并开启自启”。")
 if status.exists():
     data = json.loads(status.read_text("utf-8"))
+    print("认证浏览器", {"edge": "Microsoft Edge", "chrome": "Google Chrome"}.get(
+        data.get("browser", "edge"), "未知"))
     print("上次检查", data["checked"])
     for name in ("有线", "无线"):
         print(name, data["links"].get(name, "未发现配置中的网关"))

@@ -10,4 +10,4 @@ if (Test-Path -LiteralPath $linkPath) {
         Remove-Item -LiteralPath $linkPath
     }
 }
-Write-Output 'SHUCampusGuard disabled. Wi-Fi and Edge settings were left unchanged.'
+Write-Output 'SHUCampusGuard disabled. Wi-Fi and browser settings were left unchanged.'
