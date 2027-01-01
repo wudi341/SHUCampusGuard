@@ -74,4 +74,4 @@ node.exe test_extension.cjs
 
 ## 许可与维护
 
-代码和文档依照 [MIT 许可证](LICENSE) 发布。欢迎报告可复现的问题和提交小范围修改。部分文档、状态显示和测试由 OpenAI Codex 辅助完成。
+代码和文档依照 [MIT 许可证](LICENSE) 发布。欢迎报告可复现的问题和提交小范围修改。
